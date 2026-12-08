@@ -19,11 +19,63 @@
   "viewerInfo": "Info",
   "viewerInfoTitle": "Info",
   "viewerInfoClose": "Close",
+  "infoSection": {
+    "file": "File",
+    "video": "Video",
+    "shooting": "Capture"
+  },
   "info": {
     "filename": "File name",
-    "captureTime": "Taken",
+    "path": "Path",
+    "fileSize": "File size",
+    "fileDate": "File date",
     "resolution": "Resolution",
-    "duration": "Duration"
+    "orientation": "Orientation",
+    "duration": "Duration",
+    "videoCodec": "Video codec",
+    "audioCodec": "Audio codec",
+    "camera": "Camera model (maker)",
+    "software": "Software",
+    "captureTime": "Date taken",
+    "focalLength": "Focal length",
+    "shutterSpeed": "Shutter speed",
+    "iso": "ISO",
+    "exposureBias": "Exposure compensation",
+    "meteringMode": "Metering mode",
+    "exposureProgram": "Exposure program",
+    "flash": "Flash"
+  },
+  "exifValue": {
+    "shape": {
+      "landscape": "Landscape",
+      "portrait": "Portrait",
+      "square": "Square"
+    },
+    "rotation": "rotated {{degrees}}°",
+    "metering": {
+      "average": "Average",
+      "centerWeighted": "Center-weighted",
+      "spot": "Spot",
+      "multiSpot": "Multi-spot",
+      "pattern": "Pattern",
+      "partial": "Partial",
+      "other": "Other"
+    },
+    "program": {
+      "manual": "Manual",
+      "normal": "Program auto",
+      "aperturePriority": "Aperture priority",
+      "shutterPriority": "Shutter priority",
+      "creative": "Creative (depth of field)",
+      "action": "Action (fast shutter)",
+      "portrait": "Portrait",
+      "landscape": "Landscape"
+    },
+    "flash": {
+      "fired": "Fired",
+      "notFired": "Did not fire",
+      "unavailable": "No flash"
+    }
   },
   "pageError": "Couldn't display this photo",
   "pageMissing": "This item can't be found (it may have been deleted)",

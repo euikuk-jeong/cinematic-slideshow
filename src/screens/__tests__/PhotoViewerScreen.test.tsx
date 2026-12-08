@@ -36,6 +36,17 @@ interface FakeMeta {
 let mockQueryResult: FakeMeta[] = [];
 let mockQueryImpl: (() => Promise<FakeMeta[]>) | null = null;
 const mockGetUri = jest.fn();
+const mockGetExif = jest.fn();
+let mockFileSize: number | null = null;
+
+const mockGetTrackMimeTypes = jest.fn();
+jest.mock('../../photos/videoCodecs', () => ({
+  getVideoTrackMimeTypes: (id: string) => mockGetTrackMimeTypes(id),
+}));
+
+jest.mock('expo-file-system', () => ({
+  File: jest.fn().mockImplementation(() => ({ size: mockFileSize })),
+}));
 
 jest.mock('expo-media-library', () => ({
   Album: jest.fn().mockImplementation((id: string) => ({ id })),
@@ -47,7 +58,7 @@ jest.mock('expo-media-library', () => ({
     };
     return q;
   }),
-  Asset: jest.fn().mockImplementation((id: string) => ({ getUri: () => mockGetUri(id) })),
+  Asset: jest.fn().mockImplementation((id: string) => ({ getUri: () => mockGetUri(id), getExif: () => mockGetExif(id) })),
   AssetField: { MEDIA_TYPE: 'mediaType' },
   MediaType: { IMAGE: 'image', VIDEO: 'video' },
 }));
@@ -86,6 +97,9 @@ beforeEach(() => {
   mockQueryImpl = null;
   mockQueryResult = fiveItems();
   mockGetUri.mockImplementation((id: string) => Promise.resolve(`file:///${id}.jpg`));
+  mockGetExif.mockResolvedValue({});
+  mockGetTrackMimeTypes.mockResolvedValue({ video: null, audio: null });
+  mockFileSize = null;
 });
 
 function pageIds(): string[] {
@@ -320,25 +334,77 @@ describe('확대 중 페이징', () => {
 });
 
 describe('정보 시트', () => {
-  test('열면 파일명·촬영일시·해상도가 보이고 파일 크기/경로/GPS 행은 없다', async () => {
+  test('파일 정보와 EXIF를 스크롤 영역에 표시한다(GPS는 없음)', async () => {
     mockQueryResult = [img('p1', new Date(2026, 9, 3, 7, 5).getTime())];
+    mockGetUri.mockResolvedValue('file:///storage/emulated/0/DCIM/%EC%97%AC%ED%96%89/p1.jpg');
+    mockFileSize = 3 * 1024 * 1024;
+    mockGetExif.mockResolvedValue({ Make: 'samsung', Model: 'SM-S921N', MeteringMode: 3, ExposureProgram: 3, Flash: 1, GPSLatitudeRef: 'N' });
     await render(<PhotoViewerScreen {...props({ initialAssetId: 'p1' })} />);
+    expect(mockGetExif).not.toHaveBeenCalled(); // 시트를 열 때만 읽는다
     await fireEvent.press(await screen.findByTestId('viewer-info-button'));
+    await waitFor(() => expect(screen.getByTestId('viewer-info-camera')).toHaveTextContent('SM-S921N (samsung)'));
+    expect(screen.getByTestId('viewer-info-scroll')).toBeTruthy();
     expect(screen.getByTestId('viewer-info-filename')).toHaveTextContent('p1.jpg');
-    expect(screen.getByTestId('viewer-info-captureTime')).toHaveTextContent('2026-10-03 07:05');
+    expect(screen.getByTestId('viewer-info-path')).toHaveTextContent('/storage/emulated/0/DCIM/여행');
+    expect(screen.getByTestId('viewer-info-fileSize')).toHaveTextContent('3.00 MB');
     expect(screen.getByTestId('viewer-info-resolution')).toHaveTextContent('4000 × 3000');
-    expect(screen.queryByTestId('viewer-info-size')).toBeNull();
-    expect(screen.queryByTestId('viewer-info-path')).toBeNull();
+    expect(screen.getByTestId('viewer-info-orientation')).toHaveTextContent('가로');
+    expect(screen.getByTestId('viewer-info-captureTime')).toHaveTextContent('2026-10-03 07:05');
+    expect(screen.getByTestId('viewer-info-meteringMode')).toHaveTextContent('스팟');
+    expect(screen.getByTestId('viewer-info-exposureProgram')).toHaveTextContent('조리개 우선');
+    expect(screen.getByTestId('viewer-info-flash')).toHaveTextContent('켜짐');
+    expect(screen.getByTestId('viewer-info-iso')).toHaveTextContent('-');
     expect(screen.queryByTestId('viewer-info-duration')).toBeNull();
   });
 
-  test('값이 없으면 -로 표시한다', async () => {
-    mockQueryResult = [{ ...img('p1', 0), filename: null, creationTime: null, width: null, height: null }];
+  test('EXIF를 읽지 못해도 파일 정보는 보이고 나머지는 -로 표시한다', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockQueryResult = [{ ...img('p1', 0), creationTime: null, width: null, height: null }];
+    mockFileSize = 2048;
+    mockGetExif.mockRejectedValue(new Error('unsupported'));
     await render(<PhotoViewerScreen {...props({ initialAssetId: 'p1' })} />);
     await fireEvent.press(await screen.findByTestId('viewer-info-button'));
-    expect(screen.getByTestId('viewer-info-filename')).toHaveTextContent('-');
-    expect(screen.getByTestId('viewer-info-captureTime')).toHaveTextContent('-');
-    expect(screen.getByTestId('viewer-info-resolution')).toHaveTextContent('-');
+    await waitFor(() => expect(screen.getByTestId('viewer-info-fileSize')).toHaveTextContent('2.00 KB'));
+    for (const key of ['camera', 'software', 'captureTime', 'resolution', 'orientation', 'flash']) {
+      expect(screen.getByTestId(`viewer-info-${key}`)).toHaveTextContent('-');
+    }
+    warn.mockRestore();
+  });
+
+  test('영상이면 영상·음성 코덱을 표시하고 EXIF는 읽지 않는다', async () => {
+    mockQueryResult = [{ ...img('v1', 100), mediaType: 'video', duration: 65000 }];
+    mockGetTrackMimeTypes.mockResolvedValue({ video: 'video/hevc', audio: 'audio/mp4a-latm' });
+    await render(<PhotoViewerScreen {...props({ initialAssetId: 'v1' })} />);
+    await fireEvent.press(await screen.findByTestId('viewer-info-button'));
+    await waitFor(() => expect(screen.getByTestId('viewer-info-videoCodec')).toHaveTextContent('H.265 (HEVC)'));
+    expect(screen.getByTestId('viewer-info-audioCodec')).toHaveTextContent('AAC');
+    expect(mockGetExif).not.toHaveBeenCalled();
+  });
+
+  test('코덱을 읽지 못하면 -로 표시한다', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockQueryResult = [{ ...img('v1', 100), mediaType: 'video', duration: 65000 }];
+    mockGetTrackMimeTypes.mockRejectedValue(new Error('unsupported container'));
+    await render(<PhotoViewerScreen {...props({ initialAssetId: 'v1' })} />);
+    await fireEvent.press(await screen.findByTestId('viewer-info-button'));
+    await waitFor(() => expect(screen.getByTestId('viewer-info-videoCodec')).toHaveTextContent('-'));
+    expect(screen.getByTestId('viewer-info-audioCodec')).toHaveTextContent('-');
+    warn.mockRestore();
+  });
+
+  test('시트가 열린 동안 비쳐 보일 하단 바를 숨기고 닫으면 되돌린다', async () => {
+    await render(<PhotoViewerScreen {...props()} />);
+    await fireEvent.press(await screen.findByTestId('viewer-info-button'));
+    expect(screen.queryByTestId('viewer-bottom-bar')).toBeNull();
+    await fireEvent.press(screen.getByTestId('viewer-info-close'));
+    expect(await screen.findByTestId('viewer-bottom-bar')).toBeTruthy();
+  });
+
+  test('배경을 누르면 시트가 닫힌다', async () => {
+    await render(<PhotoViewerScreen {...props()} />);
+    await fireEvent.press(await screen.findByTestId('viewer-info-button'));
+    await fireEvent.press(screen.getByTestId('viewer-info-backdrop'));
+    await waitFor(() => expect(screen.queryByTestId('viewer-info-filename')).toBeNull());
   });
 
   test('영상이면 길이 행이 추가되고, 닫으면 시트가 사라지며 현재 페이지는 유지된다', async () => {

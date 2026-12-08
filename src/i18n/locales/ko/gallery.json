@@ -17,11 +17,63 @@
   "viewerInfo": "정보",
   "viewerInfoTitle": "정보",
   "viewerInfoClose": "닫기",
+  "infoSection": {
+    "file": "파일",
+    "video": "영상",
+    "shooting": "촬영"
+  },
   "info": {
     "filename": "파일명",
-    "captureTime": "촬영 일시",
+    "path": "경로",
+    "fileSize": "파일 크기",
+    "fileDate": "파일 날짜",
     "resolution": "해상도",
-    "duration": "길이"
+    "orientation": "방향",
+    "duration": "길이",
+    "videoCodec": "영상 코덱",
+    "audioCodec": "음성 코덱",
+    "camera": "카메라 모델(제조사)",
+    "software": "소프트웨어",
+    "captureTime": "촬영 날짜",
+    "focalLength": "초점 거리",
+    "shutterSpeed": "셔터 속도",
+    "iso": "ISO",
+    "exposureBias": "노출 보정",
+    "meteringMode": "측광 모드",
+    "exposureProgram": "프로그램 모드",
+    "flash": "플래시"
+  },
+  "exifValue": {
+    "shape": {
+      "landscape": "가로",
+      "portrait": "세로",
+      "square": "정사각형"
+    },
+    "rotation": "{{degrees}}° 회전",
+    "metering": {
+      "average": "평균",
+      "centerWeighted": "중앙 중점",
+      "spot": "스팟",
+      "multiSpot": "다중 스팟",
+      "pattern": "다분할",
+      "partial": "부분",
+      "other": "기타"
+    },
+    "program": {
+      "manual": "수동",
+      "normal": "자동(프로그램)",
+      "aperturePriority": "조리개 우선",
+      "shutterPriority": "셔터 우선",
+      "creative": "심도 우선",
+      "action": "스포츠(고속 셔터)",
+      "portrait": "인물",
+      "landscape": "풍경"
+    },
+    "flash": {
+      "fired": "켜짐",
+      "notFired": "꺼짐",
+      "unavailable": "플래시 없음"
+    }
   },
   "pageError": "사진을 표시하지 못했어요",
   "pageMissing": "이 항목을 찾을 수 없어요 (삭제되었을 수 있어요)",
