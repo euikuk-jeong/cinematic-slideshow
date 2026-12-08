@@ -7,7 +7,7 @@
  */
 
 /** 파일 URI(`file:///...`) 또는 절대 경로를 디코딩된 절대 경로로. content:// 등은 null. */
-function uriToFilePath(uri: string): string | null {
+export function uriToFilePath(uri: string): string | null {
   let path: string;
   if (uri.startsWith('file://')) {
     path = uri.slice('file://'.length);

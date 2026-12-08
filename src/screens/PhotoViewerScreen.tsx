@@ -5,6 +5,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -17,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import type { RootStackParamList } from '../../App';
+import { MediaInfoRows } from '../photos/components/MediaInfoRows';
 import { VideoPage } from '../photos/components/VideoPage';
 import { ZoomableImage } from '../photos/components/ZoomableImage';
 import { FolderAccessModal } from '../library/FolderAccessModal';
@@ -26,7 +28,6 @@ import { useDirectMoveGate } from '../library/useDirectMoveGate';
 import { isDirectMoveSupported } from '../photos/fileMover';
 import { buildGalleryOrder, initialIndex, mountedIndices, type GalleryItem } from '../photos/galleryItem';
 import { mutationOutcome, nothingDoneNotice } from '../photos/gallerySelection';
-import { buildInfoRows } from '../photos/mediaFormat';
 import {
   isCopyMutation,
   isFileManagementAvailable,
@@ -47,8 +48,9 @@ const CHROME_BACKGROUND = 'rgba(0,0,0,0.55)';
 const CHROME_TEXT = '#fff';
 // 영상 컨트롤은 하단 크롬 바(N/총수, 정보 버튼)와 겹치지 않도록 그 위에 띄운다.
 const VIDEO_CONTROLS_BOTTOM_GAP = 64;
-const CHROME_MUTED_TEXT = '#b8b2a8';
-const SHEET_BACKGROUND = '#1c1b1a';
+// 뒤의 사진·영상이 비치는 반투명. 배경 딤과 합쳐 흰 사진 위에서도 글자 대비가 4.5:1 이상이다 — 더 옅게 하면 깨진다.
+const SHEET_BACKGROUND = 'rgba(0,0,0,0.6)';
+const SHEET_BACKDROP = 'rgba(0,0,0,0.15)';
 
 type LoadState = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; items: GalleryItem[] };
 
@@ -143,6 +145,10 @@ export function PhotoViewerScreen({ route, navigation }: PhotoViewerScreenProps)
   }, [navigation, chromeVisible]);
 
   const toggleChrome = useCallback(() => setChromeVisible((v) => !v), []);
+  const closeInfo = useCallback(() => setInfoVisible(false), []);
+  // 정보 시트가 반투명이라 그 밑의 버튼·영상 컨트롤이 글자와 겹쳐 비친다 — 열려 있는 동안 숨긴다.
+  const controlsShown = chromeVisible && !infoVisible;
+  const landscape = width > height;
 
   async function applyMutation(mutation: MediaMutation) {
     if (!current || mutating) return;
@@ -262,7 +268,7 @@ export function PhotoViewerScreen({ route, navigation }: PhotoViewerScreenProps)
               item={item}
               viewport={viewport}
               active={i === index}
-              chromeVisible={chromeVisible}
+              chromeVisible={controlsShown}
               controlsBottomOffset={insets.bottom + VIDEO_CONTROLS_BOTTOM_GAP}
               prefetchEnabled={settledIndex === index}
               onSettled={() => setSettledIndex(i)}
@@ -287,7 +293,7 @@ export function PhotoViewerScreen({ route, navigation }: PhotoViewerScreenProps)
         </View>
       ) : null}
 
-      {chromeVisible ? (
+      {controlsShown ? (
         <>
           <View testID="viewer-top-bar" style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
             <Pressable
@@ -364,31 +370,37 @@ export function PhotoViewerScreen({ route, navigation }: PhotoViewerScreenProps)
       />
       <FolderAccessModal {...directMoveGate.rationale} />
 
-      <Modal transparent animationType="slide" visible={infoVisible} onRequestClose={() => setInfoVisible(false)}>
-        <Pressable testID="viewer-info-backdrop" style={styles.sheetBackdrop} onPress={() => setInfoVisible(false)}>
-          <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]} onPress={noop}>
-            <Text style={styles.sheetTitle}>{t('viewerInfoTitle')}</Text>
-            {current
-              ? buildInfoRows(current).map((row) => (
-                  <View key={row.key} style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>{t(`info.${row.key}`)}</Text>
-                    <Text style={styles.infoValue} testID={`viewer-info-${row.key}`}>
-                      {row.value}
-                    </Text>
-                  </View>
-                ))
-              : null}
-            <Pressable
-              testID="viewer-info-close"
-              accessibilityRole="button"
-              accessibilityLabel={t('viewerInfoClose')}
-              style={styles.sheetClose}
-              onPress={() => setInfoVisible(false)}
-            >
-              <Text style={styles.sheetCloseText}>{t('viewerInfoClose')}</Text>
-            </Pressable>
-          </Pressable>
-        </Pressable>
+      <Modal transparent animationType="slide" visible={infoVisible} onRequestClose={closeInfo}>
+        <View style={styles.sheetContainer}>
+          {/* 시트를 배경 Pressable 안에 넣지 않고 형제로 둔다 — 시트 안 스크롤과 터치가 겹치지 않게. */}
+          <Pressable testID="viewer-info-backdrop" accessible={false} style={styles.sheetBackdrop} onPress={closeInfo} />
+          <View
+            testID="viewer-info-sheet"
+            style={[
+              styles.sheet,
+              landscape && styles.sheetLandscape,
+              { paddingBottom: insets.bottom + 16, marginRight: landscape ? insets.right : 0 },
+            ]}
+          >
+            <View style={styles.sheetHeader}>
+              <Text accessibilityRole="header" style={styles.sheetTitle}>
+                {t('viewerInfoTitle')}
+              </Text>
+              <Pressable
+                testID="viewer-info-close"
+                accessibilityRole="button"
+                accessibilityLabel={t('viewerInfoClose')}
+                style={({ pressed }) => [styles.sheetClose, pressed && styles.sheetClosePressed]}
+                onPress={closeInfo}
+              >
+                <Text style={styles.sheetCloseText}>{t('viewerInfoClose')}</Text>
+              </Pressable>
+            </View>
+            <ScrollView testID="viewer-info-scroll" style={styles.sheetScroll} persistentScrollbar indicatorStyle="white">
+              {current ? <MediaInfoRows key={current.id} item={current} /> : null}
+            </ScrollView>
+          </View>
+        </View>
       </Modal>
     </View>
   );
@@ -609,42 +621,54 @@ const styles = StyleSheet.create({
     fontSize: 13,
     textAlign: 'center',
   },
-  sheetBackdrop: {
+  sheetContainer: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.4)',
+  },
+  sheetBackdrop: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: SHEET_BACKDROP,
   },
   sheet: {
-    padding: 20,
-    gap: 12,
+    maxHeight: '60%',
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    gap: 8,
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
     backgroundColor: SHEET_BACKGROUND,
+  },
+  // 가로 모드에서는 오른쪽에 붙여 왼쪽으로 사진이 보이게 한다.
+  sheetLandscape: {
+    maxHeight: '90%',
+    width: '50%',
+    alignSelf: 'flex-end',
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   sheetTitle: {
     color: CHROME_TEXT,
     fontSize: 16,
     fontWeight: '700',
   },
-  infoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 16,
-  },
-  infoLabel: {
-    color: CHROME_MUTED_TEXT,
-    fontSize: 14,
-  },
-  infoValue: {
-    flex: 1,
-    textAlign: 'right',
-    color: CHROME_TEXT,
-    fontSize: 14,
+  sheetScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
   },
   sheetClose: {
-    alignSelf: 'flex-end',
-    paddingVertical: 8,
+    minWidth: 48,
+    minHeight: 48,
+    marginRight: -12,
     paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 8,
+  },
+  sheetClosePressed: {
+    backgroundColor: 'rgba(255,255,255,0.2)',
   },
   sheetCloseText: {
     color: CHROME_TEXT,
