@@ -266,6 +266,33 @@ test('앨범 하나의 조회가 실패해도(깨진 MediaStore 버킷 등) 나�
   warnSpy.mockRestore();
 });
 
+test('앨범 조회가 일시적으로 실패하면 그 앨범만 다시 조회해 목록에 표시한다', async () => {
+  mockPermission({ state: 'granted' });
+  const mediaLibrary = jest.requireMock('expo-media-library');
+  const getFirstTitle = jest.fn().mockResolvedValue('여행 사진');
+  const getFlakyTitle = jest
+    .fn()
+    .mockRejectedValueOnce(new Error('Cannot use shared object that was already released'))
+    .mockResolvedValue('가족 사진');
+  mediaLibrary.Album.getAll.mockResolvedValueOnce([
+    { id: '1', getTitle: getFirstTitle },
+    { id: '2', getTitle: getFlakyTitle },
+  ]);
+  mockAlbumCoverPhoto('file:///travel.jpg');
+  mockAlbumCoverPhoto('file:///family.jpg');
+  mockAlbumCoverPhoto('file:///family.jpg'); // 재조회
+  const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+  await render(<AlbumListScreen />);
+
+  expect(await screen.findByText('가족 사진')).toBeTruthy();
+  expect(screen.getByText('여행 사진')).toBeTruthy();
+  expect(getFirstTitle).toHaveBeenCalledTimes(1);
+  expect(getFlakyTitle).toHaveBeenCalledTimes(2);
+  expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('앨범 조회 실패'), expect.anything());
+  warnSpy.mockRestore();
+});
+
 test('앨범에 사진이 있으면 대표 썸네일을 그려준다', async () => {
   mockPermission({ state: 'granted' });
   const mediaLibrary = jest.requireMock('expo-media-library');
