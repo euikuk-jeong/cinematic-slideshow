@@ -213,6 +213,47 @@ async function loadAlbumCoverInfo(album: MediaLibrary.Album): Promise<AlbumCover
   return { ...latestVideo, coverKind: 'video' };
 }
 
+type LoadedAlbum = Omit<AlbumListItem, 'thumbnailUri'> & { thumbnailUri: string | null };
+
+async function loadAlbum(album: MediaLibrary.Album): Promise<LoadedAlbum> {
+  const { uri, assetId, modifiedAt, capturedAt, coverKind } = await loadAlbumCoverInfo(album);
+  return {
+    id: album.id,
+    title: await album.getTitle(),
+    thumbnailUri: uri,
+    coverAssetId: assetId,
+    folderPath: uri === null ? '' : getFolderPath(uri),
+    modifiedAt,
+    capturedAt,
+    coverKind,
+  };
+}
+
+/**
+ * 모든 앨범을 동시에 조회하고, 실패한 앨범만 끝난 뒤 하나씩 한 번 더 조회한다.
+ *
+ * expo-modules-core(58.2.0 미만) Android는 네이티브 객체를 한꺼번에 만드는 동안 살아 있는 객체를
+ * "Cannot use shared object that was already released"로 잘못 거부할 때가 있다(expo/expo#50939).
+ * 동시 호출이 없는 재조회에서는 거의 일어나지 않는다. 다시 실패한 앨범(예: bucket_display_name=NULL인
+ * 깨진 MediaStore 버킷)만 건너뛴다 — 하나 때문에 목록 전체가 무한 로딩에 빠지지 않게 한다.
+ */
+async function loadAlbums(albums: MediaLibrary.Album[]): Promise<LoadedAlbum[]> {
+  const settled = await Promise.allSettled(albums.map(loadAlbum));
+  const loaded: LoadedAlbum[] = [];
+  for (const [index, outcome] of settled.entries()) {
+    if (outcome.status === 'fulfilled') {
+      loaded.push(outcome.value);
+      continue;
+    }
+    try {
+      loaded.push(await loadAlbum(albums[index]));
+    } catch (e) {
+      console.warn('[AlbumListScreen] 앨범 조회 실패, 목록에서 제외', e);
+    }
+  }
+  return loaded;
+}
+
 type AlbumListStyles = ReturnType<typeof createStyles>;
 
 // 앨범 커버. 후보 소스(albumCoverSources)를 앞에서부터 시도하고, 못 그리면 다음 후보로 넘어간다.
@@ -486,33 +527,7 @@ export function AlbumListScreen() {
         reconcileAlbumReferenceValidity(result.map((album) => album.id));
         return result;
       })
-      .then((result) =>
-        Promise.allSettled(
-          result.map(async (album): Promise<Omit<AlbumListItem, 'thumbnailUri'> & { thumbnailUri: string | null }> => {
-            const { uri, assetId, modifiedAt, capturedAt, coverKind } = await loadAlbumCoverInfo(album);
-            return {
-              id: album.id,
-              title: await album.getTitle(),
-              thumbnailUri: uri,
-              coverAssetId: assetId,
-              folderPath: uri === null ? '' : getFolderPath(uri),
-              modifiedAt,
-              capturedAt,
-              coverKind,
-            };
-          })
-        )
-      )
-      // 앨범 하나(예: bucket_display_name=NULL인 깨진 MediaStore 버킷)가 실패해도
-      // Promise.all이면 전체가 reject돼 목록이 무한 로딩에 빠진다 — 실패한 앨범만
-      // 건너뛰고 나머지는 정상 표시한다.
-      .then((settled) =>
-        settled.flatMap((outcome) => {
-          if (outcome.status === 'fulfilled') return [outcome.value];
-          console.warn('[AlbumListScreen] 앨범 조회 실패, 목록에서 제외', outcome.reason);
-          return [];
-        })
-      )
+      .then(loadAlbums)
       // 앨범 목록은 사진/영상 폴더 선택 화면이라, 사진도 영상도 없는 앨범(알림음/벨소리/통화녹음
       // 같은 오디오 전용 버킷 포함 — MediaLibrary.Album.getAll()은 미디어 타입 구분 없이
       // 기기의 모든 앨범을 반환한다)은 애초에 고를 대상이 아니므로 걸러낸다.
