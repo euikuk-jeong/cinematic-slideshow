@@ -44,7 +44,7 @@ import { LibraryToolbar } from '../library/LibraryToolbar';
 import { MoveTargetModal } from '../library/MoveTargetModal';
 import { decideNewFolderMove, decideTargetMove, type MoveDecision, type MoveMode } from '../library/moveDecisions';
 import { RenameAlbumModal } from '../library/RenameAlbumModal';
-import { SelectionBar } from '../library/SelectionBar';
+import { SelectionActionBar, SelectionBar } from '../library/SelectionBar';
 import { SelectMark } from '../library/SelectMark';
 import { useDirectMoveGate } from '../library/useDirectMoveGate';
 import { PermissionBlocked } from '../permissions/components/PermissionBlocked';
@@ -1116,16 +1116,17 @@ function AlbumListContent({
     </View>
   );
 
-  // 선택 모드에서는 당겨서 새로고침을 끈다(재조회로 선택한 앨범이 사라지거나 바뀌지 않게).
-  const refreshControl =
-    selected === null ? (
-      <RefreshControl
-        refreshing={refreshing}
-        onRefresh={onRefresh}
-        colors={[c.accent]}
-        tintColor={c.accent}
-      />
-    ) : undefined;
+  // 선택 모드에서는 당겨서 새로고침을 끈다(재조회로 선택한 앨범이 사라지거나 바뀌지 않게). 빼지 말고 enabled로
+  // 끈다 — Android ScrollView는 refreshControl 유무에 따라 트리가 달라져 목록이 다시 마운트되고 맨 위로 간다.
+  const refreshControl = (
+    <RefreshControl
+      enabled={selected === null}
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+      colors={[c.accent]}
+      tintColor={c.accent}
+    />
+  );
 
   function renderBody() {
     if (viewMode === 'date') {
@@ -1244,17 +1245,6 @@ function AlbumListContent({
             disabled: selectedDirectories.length === 0,
             onPress: toggleSelectedFavorites,
           }}
-          onMove={fileManagement ? () => guardVideoAccess(() => openMoveDialog('move')) : undefined}
-          onCopy={fileManagement ? () => guardVideoAccess(() => openMoveDialog('copy')) : undefined}
-          onDelete={fileManagement ? () => guardVideoAccess(() => applyMutation({ kind: 'delete' })) : undefined}
-          onRename={
-            fileManagement && selected.size === 1
-              ? () =>
-                  renameTarget
-                    ? guardVideoAccess(() => setRenameVisible(true))
-                    : setNotice(tg('renameUnavailable'))
-              : undefined
-          }
         />
       ) : (
         <LibraryToolbar
@@ -1271,12 +1261,30 @@ function AlbumListContent({
           onSortPress={() => setSortDialogVisible(true)}
         />
       )}
+      <View style={styles.flex}>{renderBody()}</View>
+      {/* 안내와 선택 작업 바는 목록 아래에 둔다 — 위에 두면 나타나고 사라질 때 목록이 밀린다. */}
       {notice ? (
         <Text testID="album-mutation-notice" style={styles.notice}>
           {notice}
         </Text>
       ) : null}
-      <View style={styles.flex}>{renderBody()}</View>
+      {selected !== null ? (
+        <SelectionActionBar
+          count={selected.size}
+          busy={mutating}
+          onMove={fileManagement ? () => guardVideoAccess(() => openMoveDialog('move')) : undefined}
+          onCopy={fileManagement ? () => guardVideoAccess(() => openMoveDialog('copy')) : undefined}
+          onDelete={fileManagement ? () => guardVideoAccess(() => applyMutation({ kind: 'delete' })) : undefined}
+          onRename={
+            fileManagement && selected.size === 1
+              ? () =>
+                  renameTarget
+                    ? guardVideoAccess(() => setRenameVisible(true))
+                    : setNotice(tg('renameUnavailable'))
+              : undefined
+          }
+        />
+      ) : null}
 
       <MoveTargetModal
         visible={moveDialogVisible}

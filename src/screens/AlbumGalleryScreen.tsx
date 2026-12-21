@@ -27,7 +27,7 @@ import { FolderAccessModal } from '../library/FolderAccessModal';
 import { MoveTargetModal } from '../library/MoveTargetModal';
 import { decideNewFolderMove, decideTargetMove, type MoveDecision, type MoveMode } from '../library/moveDecisions';
 import { useDirectMoveGate } from '../library/useDirectMoveGate';
-import { SelectionBar } from '../library/SelectionBar';
+import { SelectionActionBar, SelectionBar } from '../library/SelectionBar';
 import { PermissionBlocked } from '../permissions/components/PermissionBlocked';
 import { PermissionRationale } from '../permissions/components/PermissionRationale';
 import { VideoAccessBanner } from '../permissions/components/VideoAccessBanner';
@@ -480,19 +480,20 @@ export function AlbumGalleryScreen({ route, navigation }: AlbumGalleryScreenProp
       ? `${t('summaryPhotos', { count: photoSummaryCount })} · ${t('summaryVideos', { count: videoSummaryCount })}`
       : t('summaryPhotos', { count: photoSummaryCount });
 
-  // 선택 모드에서는 당겨서 새로고침을 끈다(재조회로 선택한 항목이 사라지거나 바뀌지 않게).
-  const refreshControl =
-    selected === null ? (
-      <RefreshControl
-        refreshing={refreshing}
-        onRefresh={() => {
-          setRefreshing(true);
-          setReloadKey((k) => k + 1);
-        }}
-        colors={[c.accent]}
-        tintColor={c.accent}
-      />
-    ) : undefined;
+  // 선택 모드에서는 당겨서 새로고침을 끈다(재조회로 선택한 항목이 사라지거나 바뀌지 않게). 빼지 말고 enabled로
+  // 끈다 — Android ScrollView는 refreshControl 유무에 따라 트리가 달라져 목록이 다시 마운트되고 맨 위로 간다.
+  const refreshControl = (
+    <RefreshControl
+      enabled={selected === null}
+      refreshing={refreshing}
+      onRefresh={() => {
+        setRefreshing(true);
+        setReloadKey((k) => k + 1);
+      }}
+      colors={[c.accent]}
+      tintColor={c.accent}
+    />
+  );
 
   function renderBody() {
     if (load.kind === 'error') {
@@ -599,17 +600,12 @@ export function AlbumGalleryScreen({ route, navigation }: AlbumGalleryScreenProp
     // 목록 보기에는 열이 없으므로 핀치 핸들러를 붙이지 않는다(보이지 않는 열 수가 바뀌어 저장되는 것을 막는다).
     <View style={styles.flex} {...(settings?.viewMode !== 'list' ? pinchHandlers : null)}>
       {selected !== null ? (
-        <>
-          <SelectionBar
-            count={selected.size}
-            busy={mutating}
-            onCancel={exitSelection}
-            onSelectAll={() => setSelected(new Set(order.map((item) => item.id)))}
-            onMove={() => openMoveDialog('move')}
-            onCopy={() => openMoveDialog('copy')}
-            onDelete={() => applyMutation({ kind: 'delete' })}
-          />
-        </>
+        <SelectionBar
+          count={selected.size}
+          busy={mutating}
+          onCancel={exitSelection}
+          onSelectAll={() => setSelected(new Set(order.map((item) => item.id)))}
+        />
       ) : settings ? (
         <LibraryToolbar
           testIDPrefix="gallery"
@@ -628,12 +624,22 @@ export function AlbumGalleryScreen({ route, navigation }: AlbumGalleryScreenProp
           onSortPress={() => setSortDialogVisible(true)}
         />
       ) : null}
+      <View style={styles.flex}>{renderBody()}</View>
+      {/* 안내와 선택 작업 바는 목록 아래에 둔다 — 위에 두면 나타나고 사라질 때 목록이 밀린다. */}
       {mutationNotice ? (
         <Text testID="gallery-mutation-notice" style={styles.mutationNotice}>
           {mutationNotice}
         </Text>
       ) : null}
-      <View style={styles.flex}>{renderBody()}</View>
+      {selected !== null ? (
+        <SelectionActionBar
+          count={selected.size}
+          busy={mutating}
+          onMove={() => openMoveDialog('move')}
+          onCopy={() => openMoveDialog('copy')}
+          onDelete={() => applyMutation({ kind: 'delete' })}
+        />
+      ) : null}
       {settings ? (
         <LibrarySortDialog
           visible={sortDialogVisible}
