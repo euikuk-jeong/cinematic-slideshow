@@ -110,7 +110,7 @@ jest.mock('expo-media-library', () => ({
 let mockFilterTypes: string[] = [];
 
 // jest의 RefreshControl mock은 props를 렌더하지 않으므로, 목록(스크롤 뷰 host)이 받은 refreshControl 요소의 props를 읽는다.
-function galleryRefresh(): { refreshing: boolean; onRefresh: () => void } | undefined {
+function galleryRefresh(): { refreshing: boolean; enabled?: boolean; onRefresh: () => void } | undefined {
   return screen.getByTestId('gallery-list').props.refreshControl?.props;
 }
 
@@ -989,11 +989,12 @@ describe('파일 관리(삭제·이동)', () => {
     expect(screen.queryByTestId('selection-bar')).toBeNull();
   });
 
-  test('선택 모드에서는 당겨서 새로고침이 꺼진다', async () => {
+  // refreshControl을 빼면 Android ScrollView의 트리가 바뀌어 목록이 다시 마운트되고 스크롤이 맨 위로 간다.
+  test('선택 모드에서는 refreshControl을 남긴 채 비활성화한다', async () => {
     await renderWithPhotos();
-    expect(galleryRefresh()).toBeDefined();
+    expect(galleryRefresh()!.enabled).toBe(true);
     await fireEvent(screen.getByTestId('gallery-item-p2'), 'longPress');
-    expect(galleryRefresh()).toBeUndefined();
+    expect(galleryRefresh()!.enabled).toBe(false);
   });
 
   test('길게 누르면 선택 모드가 켜지고 그 항목이 선택된다', async () => {

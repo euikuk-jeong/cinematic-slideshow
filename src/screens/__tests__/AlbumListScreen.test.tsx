@@ -1016,7 +1016,7 @@ test('가려진 동안 복귀 표시가 세워져도 내용 변경 알림으로 
 });
 
 // jest의 RefreshControl mock은 props를 렌더하지 않으므로, 목록(스크롤 뷰 host)이 받은 refreshControl 요소의 props를 읽는다.
-function albumRefresh(): { refreshing: boolean; onRefresh: () => void } | undefined {
+function albumRefresh(): { refreshing: boolean; enabled?: boolean; onRefresh: () => void } | undefined {
   return screen.getByTestId('album-list').props.refreshControl?.props;
 }
 
@@ -1172,13 +1172,14 @@ describe('앨범 단위 파일 관리(삭제·이동·복사·이름 변경)', (
     );
   });
 
-  test('선택 모드에서는 당겨서 새로고침이 꺼지고, 선택 모드를 끄면 다시 켜진다', async () => {
+  // refreshControl을 빼면 Android ScrollView의 트리가 바뀌어 목록이 다시 마운트되고 스크롤이 맨 위로 간다.
+  test('선택 모드에서는 refreshControl을 남긴 채 비활성화하고, 선택 모드를 끄면 다시 켠다', async () => {
     await renderTwoAlbums();
-    expect(albumRefresh()).toBeDefined();
+    expect(albumRefresh()!.enabled).toBe(true);
     await fireEvent(screen.getByTestId('album-card-1'), 'longPress');
-    expect(albumRefresh()).toBeUndefined();
+    expect(albumRefresh()!.enabled).toBe(false);
     await fireEvent.press(screen.getByTestId('selection-cancel'));
-    expect(albumRefresh()).toBeDefined();
+    expect(albumRefresh()!.enabled).toBe(true);
   });
 
   test('파일 관리를 지원하지 않는 환경에서도 선택 모드는 켜지되(즐겨찾기), 파일 작업 버튼은 없다', async () => {
